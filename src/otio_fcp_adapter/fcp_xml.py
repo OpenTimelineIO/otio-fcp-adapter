@@ -510,11 +510,12 @@ def marker_for_element(marker_element, rate):
 
     marker_range = opentime.TimeRange(marker_in, marker_duration)
 
-    md_dict = _xml_tree_to_dict(marker_element, {"in", "out", "name"})
+    md_dict = _xml_tree_to_dict(marker_element, {"in", "out", "name", "comment"})
     metadata = {META_NAMESPACE: md_dict} if md_dict else None
 
     return schema.Marker(
         name=_name_from_element(marker_element),
+        comment=marker_element.findtext("./comment", ""),
         marked_range=marker_range,
         metadata=metadata
     )
@@ -1859,6 +1860,9 @@ def _build_marker(marker):
     marked_range = marker.marked_range
 
     _append_new_sub_element(marker_e, 'name', text=marker.name)
+    # Older OTIO files may already contain a comment in FCP XML metadata.
+    if marker.comment:
+        _get_or_create_subelement(marker_e, 'comment').text = marker.comment
     _append_new_sub_element(
         marker_e, 'in',
         text=f'{marked_range.start_time.value:.0f}'
