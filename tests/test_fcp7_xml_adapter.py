@@ -536,11 +536,26 @@ class TestFcp7XmlElements(unittest.TestCase, test_utils.OTIOAssertions):
                 duration=opentime.RationalTime(0, 30),
             )
         )
-        self.assertEqual(
-            marker.metadata["fcp_xml"]["comment"], "so, this happened"
-        )
+        self.assertEqual(marker.comment, "so, this happened")
         with self.assertRaises(KeyError):
             marker.metadata["fcp_xml"]["name"]
+
+        marker.comment = ""
+        self.assertIsNone(self.adapter._build_marker(marker).find("comment"))
+
+    def test_legacy_marker_comment(self):
+        marker = schema.Marker(
+            metadata={"fcp_xml": {"comment": "Old note", "type": "edit"}}
+        )
+        xml = self.adapter._build_marker(marker)
+        self.assertEqual(xml.findtext("comment"), "Old note")
+
+        marker.comment = "New note"
+        xml = self.adapter._build_marker(marker)
+        self.assertEqual(len(xml.findall("comment")), 1)
+        self.assertEqual(xml.findtext("comment"), "New note")
+        self.assertEqual(xml.findtext("type"), "edit")
+        self.assertEqual(marker.metadata["fcp_xml"]["comment"], "Old note")
 
     def test_markers_from_element(self):
         sequence_element = cElementTree.fromstring(
@@ -579,6 +594,8 @@ class TestFcp7XmlElements(unittest.TestCase, test_utils.OTIOAssertions):
         # Note that "None" --
         expected_names = ["My MArker 1", "dsf", ""]
         self.assertEqual([m.name for m in markers], expected_names)
+        self.assertEqual([m.comment for m in markers],
+                         ["so, this happened", "fsfsfs", ""])
 
     def test_stack_from_element(self):
         tree = cElementTree.parse(FCP7_XML_EXAMPLE_PATH)
@@ -1153,13 +1170,10 @@ class AdaptersFcp7XmlTest(unittest.TestCase, test_utils.OTIOAssertions):
                 opentime.RationalTime(*timeline_marker_start_times[n])
             )
 
-        timeline_marker_comments = ('so, this happened', 'fsfsfs', None)
+        timeline_marker_comments = ('so, this happened', 'fsfsfs', '')
 
         for n, marker in enumerate(timeline.tracks.markers):
-            self.assertEqual(
-                marker.metadata.get('fcp_xml', {}).get('comment'),
-                timeline_marker_comments[n]
-            )
+            self.assertEqual(marker.comment, timeline_marker_comments[n])
 
         clip_with_marker = video_tracks[1][4]
         clip_marker = clip_with_marker.markers[0]
@@ -1168,10 +1182,7 @@ class AdaptersFcp7XmlTest(unittest.TestCase, test_utils.OTIOAssertions):
             clip_marker.marked_range.start_time,
             opentime.RationalTime(73, 30.0)
         )
-        self.assertEqual(
-            clip_marker.metadata.get('fcp_xml', {}).get('comment'),
-            None
-        )
+        self.assertEqual(clip_marker.comment, "")
 
     def test_roundtrip_mem2disk2mem(self):
         timeline = schema.Timeline('test_timeline')
@@ -1303,7 +1314,7 @@ class AdaptersFcp7XmlTest(unittest.TestCase, test_utils.OTIOAssertions):
                 marked_range=opentime.TimeRange(
                     opentime.RationalTime(123, RATE)
                 ),
-                metadata={'fcp_xml': {'comment': 'my_comment'}}
+                comment='my_comment'
             )
         )
 
@@ -1314,7 +1325,7 @@ class AdaptersFcp7XmlTest(unittest.TestCase, test_utils.OTIOAssertions):
                     opentime.RationalTime(123, RATE),
                     opentime.RationalTime(11, RATE),
                 ),
-                metadata={'fcp_xml': {'comment': 'my_comment'}}
+                comment='my_comment'
             )
         )
 
@@ -1324,7 +1335,7 @@ class AdaptersFcp7XmlTest(unittest.TestCase, test_utils.OTIOAssertions):
                 marked_range=opentime.TimeRange(
                     opentime.RationalTime(125, RATE)
                 ),
-                metadata={'fcp_xml': {'comment': 'my_comment'}}
+                comment='my_comment'
             )
         )
 
@@ -1335,7 +1346,7 @@ class AdaptersFcp7XmlTest(unittest.TestCase, test_utils.OTIOAssertions):
                     opentime.RationalTime(125, RATE),
                     opentime.RationalTime(6, RATE)
                 ),
-                metadata={'fcp_xml': {'comment': 'my_comment'}}
+                comment='my_comment'
             )
         )
 
