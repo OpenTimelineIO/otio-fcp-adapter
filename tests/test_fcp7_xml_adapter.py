@@ -1551,6 +1551,49 @@ class AdaptersFcp7XmlTest(unittest.TestCase, test_utils.OTIOAssertions):
         # OTIO -> tempfile.xml
         adapters.write_to_file(timeline, tmp_path)
 
+    def test_repeated_clip_keeps_its_position(self):
+        def clip():
+            return schema.Clip(
+                name="file.mp4",
+                media_reference=schema.ExternalReference(
+                    target_url="file:///file.mp4",
+                    available_range=opentime.TimeRange(
+                        opentime.RationalTime(0, 25),
+                        opentime.RationalTime(500, 25),
+                    ),
+                ),
+                source_range=opentime.TimeRange(
+                    opentime.RationalTime(0, 25),
+                    opentime.RationalTime(50, 25),
+                ),
+            )
+
+        timeline = schema.Timeline("repeated")
+        track = schema.Track("V1", kind=schema.TrackKind.Video)
+        timeline.tracks.append(track)
+        gap = schema.Gap(duration=opentime.RationalTime(25, 25))
+        track.extend([clip(), clip(), gap, clip()])
+
+        xml = adapters.write_to_string(timeline, "fcp_xml")
+        items = cElementTree.fromstring(xml).findall(".//clipitem")
+
+        self.assertEqual(
+            [(i.findtext("start"), i.findtext("end")) for i in items],
+            [("0", "50"), ("50", "100"), ("125", "175")],
+        )
+        self.assertEqual(len({i.get("id") for i in items}), 3)
+
+        # The media is the same, so it is still only described once.
+        files = [i.find("file") for i in items]
+        self.assertEqual(len({f.get("id") for f in files}), 1)
+        self.assertEqual([len(f) > 0 for f in files], [True, False, False])
+
+        result = adapters.read_from_string(xml, "fcp_xml")
+        self.assertEqual(
+            [type(child) for child in result.tracks[0]],
+            [schema.Clip, schema.Clip, schema.Gap, schema.Clip],
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

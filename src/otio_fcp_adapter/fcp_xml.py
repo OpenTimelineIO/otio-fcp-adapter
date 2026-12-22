@@ -1153,7 +1153,7 @@ class FCP7XMLParser:
 # ------------------------
 
 
-def _backreference_for_item(item, tag, br_map):
+def _backreference_for_item(item, tag, br_map, reuse=True):
     """
     Given an item, determines what the id in the backreference map should be.
     If the item is already tracked in the map, it will be returned, otherwise
@@ -1167,6 +1167,8 @@ def _backreference_for_item(item, tag, br_map):
     :param tag: The tag name that will be used for object in xml.
     :param br_map: The dictionary containing backreference information
         generated so far.
+    :param reuse: When ``False``, an item equivalent to an earlier one gets an
+        id of its own instead of the earlier one's.
 
     :return: A 2-tuple of (id_string, is_new_id) where the ``id_string`` is
         the value for the xml id attribute and ``is_new_id`` is ``True`` when
@@ -1188,6 +1190,13 @@ def _backreference_for_item(item, tag, br_map):
         item_hash = hash(
             core.serialize_json_to_string(item)
         )
+
+    if not reuse:
+        # Count the equivalent items, so that each one has its own key.
+        occurrence = 0
+        while (item_hash, occurrence) in br_map.get(tag, {}):
+            occurrence += 1
+        item_hash = (item_hash, occurrence)
 
     is_new_id = False
     item_id = br_map.get(tag, {}).get(item_hash)
@@ -1230,7 +1239,7 @@ def _backreference_for_item(item, tag, br_map):
     return (id_string(item_id), is_new_id)
 
 
-def _backreference_build(tag):
+def _backreference_build(tag, reuse=True):
     """
     A decorator for functions creating XML elements to implement the id system
     described in FCP XML.
@@ -1249,6 +1258,9 @@ def _backreference_build(tag):
         arg. br_map stores the state for encountered items.
 
     :param tag: The xml tag of the element the wrapped function generates.
+    :param reuse: Set to ``False`` for elements that hold a position in the
+        timeline. Two equivalent items then both get their full XML, because a
+        back-reference would lose where the second one goes.
     """
     # We can also encode these back-references if an item is accessed multiple
     # times. To do this we store an id attribute on the element. For back-
@@ -1263,7 +1275,9 @@ def _backreference_build(tag):
             else:
                 br_map = args[-1]
 
-            item_id, id_is_new = _backreference_for_item(item, tag, br_map)
+            item_id, id_is_new = _backreference_for_item(
+                item, tag, br_map, reuse
+            )
 
             # if the item exists in the map already, we should use the
             # abbreviated XML element referring to the original
@@ -1595,7 +1609,7 @@ def _build_transition_item(
     return transition_e
 
 
-@_backreference_build("clipitem")
+@_backreference_build("clipitem", reuse=False)
 def _build_clip_item_without_media(
     clip_item,
     timeline_range,
@@ -1634,7 +1648,7 @@ def _build_clip_item_without_media(
     return clip_item_e
 
 
-@_backreference_build("clipitem")
+@_backreference_build("clipitem", reuse=False)
 def _build_clip_item(clip_item, timeline_range, transition_offsets, br_map):
     # This is some wacky logic, but here's why:
     # Pretty much any generator from Premiere just reports as being a clip that
@@ -1751,7 +1765,7 @@ def _build_generator_effect(clip_item, br_map):
     return effect_element
 
 
-@_backreference_build("clipitem")
+@_backreference_build("clipitem", reuse=False)
 def _build_track_item(track, timeline_range, transition_offsets, br_map):
     clip_item_e = _element_with_item_metadata("clipitem", track)
     if "frameBlend" not in clip_item_e.attrib:
